@@ -1,16 +1,17 @@
 """SAM3 inside a layer's box: what the layer captures, as its painted shape.
 
-A layer asks for segmentation with `capture` text, click points, or both; it always segments
-within its own box. Points take SAM3's click path — a spot to include, a spot to exclude, refined
-like a smart flood fill. Text takes the pack's signed detector (`jacket, -hands`), found anywhere
-and kept where it falls inside the box. With neither, nothing is segmented.
+A layer asks for segmentation with `capture` text, click points, or both; SAM3 always runs on
+the image cropped to that box's bounds (so text prompts like `person` or `subject` find the
+subject *inside the box* rather than a higher-scoring one elsewhere on the canvas, and small boxes
+get full SAM3 resolution). Points take SAM3's click path in box-local coordinates; text takes the
+pack's signed detector (`jacket, -hands`). With neither, nothing is segmented.
 
 The result becomes the layer's box-local mask (white on alpha, as the editor stores a painting),
 tagged with a signature of what produced it. The editor keeps that signature, and a layer whose
 signature hasn't changed is not segmented again — so touch-ups painted over a segmented shape
 survive later runs.
 
-This runs in the queue, as part of Fresco's execution: GPU work from a route or a thread breaks
+This runs in the queue, as part of Layout/Fresco execution: GPU work from a route or a thread breaks
 under dynamic VRAM. The checkpoint is loaded here, on the first layer with something new to
 segment, rather than by a loader node — a loader upstream would load it on every run.
 """
@@ -74,7 +75,7 @@ def signature(layer: dict, image: torch.Tensor) -> str:
     box = [round(layer[k], 4) for k in ("x", "y", "w", "h")]
     sample = image[0, ::32, ::32, :3]
     digest = hashlib.sha1(
-        json.dumps([box, layer.get("capture", ""), layer.get("points", [])]).encode()
+        json.dumps(["crop-v2", box, layer.get("capture", ""), layer.get("points", [])]).encode()
         + str(tuple(image.shape)).encode()
         + sample.float().cpu().numpy().round(3).tobytes()
     ).hexdigest()
@@ -97,45 +98,69 @@ def _pixels(layer: dict, height: int, width: int) -> tuple[int, int, int, int]:
     return top, left, min(bottom, height), min(right, width)
 
 
-def segment(model, sam_clip, image: torch.Tensor, layer: dict) -> torch.Tensor | None:
-    """`[H, W]` in 0..1: what the layer captures, zero outside its box. None when it asks for
-    nothing, or asks for text with no SAM3 CLIP to read it."""
-    from comfy_extras.nodes_sam3 import SAM3_Detect
+def _crop_points(
+    points: list[dict], top: int, left: int, bottom: int, right: int, height: int, width: int
+) -> tuple[list[dict], list[dict]]:
+    """Convert normalized canvas points into box-crop pixel coordinates, dropping any outside."""
+    pos: list[dict] = []
+    neg: list[dict] = []
+    crop_w = right - left
+    crop_h = bottom - top
+    for p in points:
+        px = float(p["x"]) * width
+        py = float(p["y"]) * height
+        if px < left or px > right or py < top or py > bottom:
+            continue
+        coord = {
+            "x": min(float(crop_w - 1), max(0.0, px - left)),
+            "y": min(float(crop_h - 1), max(0.0, py - top)),
+        }
+        (pos if p.get("include", True) else neg).append(coord)
+    return pos, neg
 
+
+def segment(model, sam_clip, image: torch.Tensor, layer: dict) -> torch.Tensor | None:
+    """`[H, W]` in 0..1: what the layer captures, segmented on the box's crop and placed back into
+    the full frame (zero outside the box). None when it asks for nothing, asks for text with no
+    SAM3 CLIP, or SAM3 finds nothing inside the box."""
     frame = image[:1]
     height, width = frame.shape[1], frame.shape[2]
+    top, left, bottom, right = _pixels(layer, height, width)
+    crop_h, crop_w = bottom - top, right - left
+    if crop_h <= 0 or crop_w <= 0:
+        return None
+    crop = frame[:, top:bottom, left:right, :].contiguous()
+
     points = layer.get("points") or []
     capture = (layer.get("capture") or "").strip()
-    if points:
-        pos = [
-            {"x": p["x"] * width, "y": p["y"] * height} for p in points if p.get("include", True)
-        ]
-        neg = [
-            {"x": p["x"] * width, "y": p["y"] * height}
-            for p in points
-            if not p.get("include", True)
-        ]
+    pos, neg = _crop_points(points, top, left, bottom, right, height, width)
+    if pos or neg:
+        from comfy_extras.nodes_sam3 import SAM3_Detect
+
         masks = SAM3_Detect.execute(
             model,
-            frame,
+            crop,
             positive_coords=json.dumps(pos) if pos else None,
             negative_coords=json.dumps(neg) if neg else None,
         ).result[0]
     elif capture and sam_clip is not None:
         from ..sam3 import _detect, _prompt
 
-        masks, _ = _detect.detect(model, sam_clip, frame, _prompt.parse(capture))
+        masks, _ = _detect.detect(model, sam_clip, crop, _prompt.parse(capture))
     else:
         return None
+
     mask = masks.float()
     while mask.ndim > 2:
         mask = mask.amax(dim=0)
-    if mask.shape != (height, width):
-        mask = F.interpolate(mask[None, None], size=(height, width), mode="bilinear")[0, 0]
-    top, left, bottom, right = _pixels(layer, height, width)
-    out = torch.zeros_like(mask)
-    out[top:bottom, left:right] = mask[top:bottom, left:right]
-    return out.clamp(0.0, 1.0)
+    if mask.shape != (crop_h, crop_w):
+        mask = F.interpolate(mask[None, None], size=(crop_h, crop_w), mode="bilinear")[0, 0]
+    mask = mask.clamp(0.0, 1.0)
+    if not bool((mask > 0.01).any()):
+        return None
+    out = torch.zeros((height, width), dtype=torch.float32, device=mask.device)
+    out[top:bottom, left:right] = mask
+    return out
 
 
 def box_local(mask: torch.Tensor, layer: dict) -> str:
