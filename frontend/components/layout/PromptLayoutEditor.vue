@@ -327,7 +327,10 @@
                 :key="item.ref.id"
                 type="button"
                 class="pl-inh-ref"
-                :title="`From mixin ${item.mixin.name} — click to edit mixin`"
+                :title="`From mixin ${item.mixin.name} — click to edit mixin (hold Shift to preview)`"
+                :data-peek="thumbUrl(item.ref.ref, item.ref.type)"
+                data-peek-kind="image"
+                :data-peek-label="item.mixin.name"
                 @click="editMixin(item.mixin.id)"
               >
                 <img :src="thumbUrl(item.ref.ref, item.ref.type)" alt="" />
@@ -949,6 +952,7 @@
       @link-layout-mixin="linkLayoutMixin"
     />
     <ZenContextMenu ref="chipMenu" :items="chipMenuItems" />
+    <ZenPeek />
     <div v-if="choosing" class="pl-choose">
       <div class="pl-choose-card">
         <span class="pl-choose-title">What is this layout for?</span>
@@ -978,6 +982,7 @@ import {
   ZenIconButton,
   ZenInput,
   ZenNumber,
+  ZenPeek,
   ZenPopover,
   ZenSelect,
   ZenToggleGroup,

@@ -30,11 +30,17 @@
             @update:model-value="patch(i, { on: $event })"
           />
         </div>
-        <div class="fr-thumb" :title="r.ref">
+        <div
+          class="fr-thumb"
+          :title="`${r.ref} (hold Shift to preview)`"
+          :data-peek="thumbUrl(r.ref, r.type)"
+          data-peek-kind="image"
+          :data-peek-label="shortName(r.ref)"
+          :data-peek-detail="`${FIT_SHORT[r.fit]} · ${r.strength.toFixed(2)}`"
+        >
           <img
             :src="thumbUrl(r.ref, r.type)"
             :style="{ objectFit: r.fit === 'stretch' ? 'fill' : r.fit }"
-            data-peek
             loading="lazy"
             draggable="false"
           />
