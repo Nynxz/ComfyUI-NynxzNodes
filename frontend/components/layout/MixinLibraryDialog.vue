@@ -16,6 +16,7 @@
     </template>
 
     <div class="ml">
+      <ZenPeek />
       <nav class="ml-nav">
         <button
           v-for="s in scopes"
@@ -66,6 +67,9 @@
                   v-if="firstRef(card.mixin)"
                   class="ml-hero-img"
                   :src="thumbUrl(firstRef(card.mixin)!.ref, firstRef(card.mixin)!.type)"
+                  :data-peek="thumbUrl(firstRef(card.mixin)!.ref, firstRef(card.mixin)!.type)"
+                  data-peek-kind="image"
+                  :data-peek-label="card.mixin.name || 'Untitled'"
                   alt=""
                 />
                 <MixinAvatar v-else :mixin="card.mixin" :size="48" />
@@ -375,6 +379,7 @@ import {
   ZenIconButton,
   ZenInput,
   ZenModal,
+  ZenPeek,
   ZenScroll,
   type ContextMenuItem,
 } from "@nynxz/zenkit-ui";

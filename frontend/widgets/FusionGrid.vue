@@ -37,7 +37,15 @@
           @dragend="endReorder"
         >
           <!-- only the thumb starts a reorder: a draggable card would swallow slider drags -->
-          <div class="fg-thumb" draggable="true" @dragstart="startReorder(i, $event)">
+          <div
+            class="fg-thumb"
+            draggable="true"
+            :data-peek="!missing.has(row.ref) ? thumbUrl(row.ref, row.type) : undefined"
+            data-peek-kind="image"
+            :data-peek-label="shortName(row.ref)"
+            :data-peek-detail="`${row.fit} · ${row.strength.toFixed(2)}`"
+            @dragstart="startReorder(i, $event)"
+          >
             <!-- object-fit mirrors the row's fit, on black — the card shows exactly the frame
                  the encoder is handed (letterbox bars, crop or squash, per this image's fit) -->
             <img
@@ -163,6 +171,7 @@
       multiple
       @pick="addPicked"
     />
+    <ZenPeek />
   </div>
 </template>
 
@@ -186,7 +195,14 @@ export const nodeDef: Omit<NodeDef, "widgets"> = {
 
 <script setup lang="ts">
 import { computed, ref, type ComponentPublicInstance } from "vue";
-import { ZenSlider, ZenNumber, ZenIconButton, ZenMediaPicker, ZenScroll } from "@nynxz/zenkit-ui";
+import {
+  ZenIconButton,
+  ZenMediaPicker,
+  ZenNumber,
+  ZenPeek,
+  ZenScroll,
+  ZenSlider,
+} from "@nynxz/zenkit-ui";
 import { listImages, thumbUrl, uploadImage, shortName, type SourceType } from "@/lib/mediaRefs";
 import { num } from "@/lib/sceneUtil";
 
