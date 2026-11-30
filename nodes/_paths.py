@@ -13,25 +13,43 @@ import folder_paths
 
 
 def _roots() -> list[str]:
-    return [
-        os.path.realpath(d)
-        for d in (
-            folder_paths.get_input_directory(),
-            folder_paths.get_output_directory(),
-            folder_paths.get_temp_directory(),
-        )
-    ]
+    roots: list[str] = []
+    for d in (
+        folder_paths.get_input_directory(),
+        folder_paths.get_output_directory(),
+        folder_paths.get_temp_directory(),
+    ):
+        for candidate in (os.path.abspath(d), os.path.realpath(d)):
+            if candidate not in roots:
+                roots.append(candidate)
+    return roots
+
+
+def _is_within(root: str, path: str) -> bool:
+    """Whether `path` is `root` or inside it; returns False across Windows drives instead of raising."""
+    try:
+        return os.path.commonpath([path, root]) == root
+    except ValueError:  # different drives (Windows)
+        return False
 
 
 def media_file(annotated: str) -> str | None:
     """The file an annotated name (`sub/a.png`, `a.png [output]`) names, or None when it's
-    missing, absolute, climbs out with `..`, or resolves (symlinks included) outside the input,
-    output and temp folders."""
+    missing, absolute, climbs out with `..`, or escapes the input, output and temp folders.
+
+    Containment is checked on normalized lexical paths (`abspath`) rather than `realpath` so
+    user-created symlinks and Windows directory junctions inside `input/`/`output/`/`temp/`
+    (including junctions pointing to another drive) keep working, while `..`, absolute paths,
+    drive prefixes, and null bytes remain blocked.
+    """
     if not annotated:
         return None
     name = str(annotated).strip()
+    if "\0" in name:
+        return None
     bare = name.rsplit(" [", 1)[0] if name.endswith("]") else name
-    if os.path.isabs(bare) or "\\" in bare or ".." in bare.replace("\\", "/").split("/"):
+    drive, _ = os.path.splitdrive(bare)
+    if drive or os.path.isabs(bare) or "\\" in bare or ".." in bare.replace("\\", "/").split("/"):
         return None
     try:
         path = folder_paths.get_annotated_filepath(name)
@@ -39,6 +57,6 @@ def media_file(annotated: str) -> str | None:
         return None
     if not path:
         return None
-    real = os.path.realpath(path)
-    inside = any(os.path.commonpath([real, root]) == root for root in _roots())
-    return real if inside and os.path.isfile(real) else None
+    norm = os.path.abspath(path)
+    inside = any(_is_within(root, norm) for root in _roots())
+    return norm if inside and os.path.isfile(norm) else None
