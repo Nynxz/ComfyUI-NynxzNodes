@@ -30,8 +30,10 @@
             v-if="firstRef(mixin)"
             class="lm-hero-img"
             :src="thumbUrl(firstRef(mixin)!.ref, firstRef(mixin)!.type)"
+            :data-peek="thumbUrl(firstRef(mixin)!.ref, firstRef(mixin)!.type)"
+            data-peek-kind="image"
+            :data-peek-label="mixin.name || 'Untitled'"
             alt=""
-            data-peek
             draggable="false"
           />
           <span v-else class="lm-hero-mono">{{ initial(mixin) }}</span>

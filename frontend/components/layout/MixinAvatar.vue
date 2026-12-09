@@ -3,6 +3,9 @@
     class="ma"
     :style="{ width: `${size}px`, height: `${size}px`, '--ma-color': mixin.color }"
     :title="title"
+    :data-peek="look ? thumbUrl(look.ref, look.type) : undefined"
+    data-peek-kind="image"
+    :data-peek-label="mixin.name || 'Untitled'"
   >
     <img v-if="look" class="ma-img" :src="thumbUrl(look.ref, look.type)" alt="" draggable="false" />
     <span v-else class="ma-letter" :style="{ fontSize: `${Math.round(size * 0.45)}px` }">

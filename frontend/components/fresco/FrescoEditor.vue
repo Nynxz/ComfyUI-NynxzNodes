@@ -230,6 +230,7 @@
         </div>
       </template>
     </LayoutEditor>
+    <ZenPeek />
   </div>
 </template>
 
@@ -253,6 +254,7 @@ import {
   ZenIconButton,
   ZenInput,
   ZenNumber,
+  ZenPeek,
   ZenPopover,
   boxAt,
   type BoxRect,
