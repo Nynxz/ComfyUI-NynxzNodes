@@ -481,6 +481,27 @@ clamped or wrapped index is visible rather than guessed at.
   nudge is direction-only: each token keeps its magnitude, so the variation changes content rather
   than loudness.
 
+## Sampling
+
+- **Two Stage Sigmas** — split sampling into a high and a low stage at `switch_at` (0–100, percent
+  of the high schedule's steps). Wire `high_sigmas` (e.g. simple, 50 steps) and optionally
+  `low_sigmas` (e.g. simple, 24 steps): the low stage starts at its own step nearest the handoff
+  sigma, snapped to it, so the two meet exactly. Unwired, `high_sigmas` is split in two. Build each
+  schedule from its stage's own model, with the same model sampling/shift.
+  - **Same size:** stage 1 adds noise; stage 2 continues from stage 1's `output` with noise off.
+    Give stage 2 `seed + 1` so ancestral/SDE samplers don't repeat stage 1's draws.
+  - **Resizing between stages** (e.g. with Scale Latent to Total Pixels): turn on the advanced
+    `resize_between_stages`, so the high stage ends at sigma 0 and returns a clean latent. Resize
+    that, then run stage 2 with noise **on** and the **same** seed — it re-noises at the handoff.
+
+## Latent
+
+- **Scale Latent to Total Pixels** — core's Scale Image to Total Pixels for a latent: resize so the
+  decoded image is about `megapixels` million pixels, aspect kept, each side snapped to
+  `resolution_steps` pixels (rounded up to a multiple of the VAE's spatial ratio so the latent stays
+  whole). The ratio comes from the latent when it records one, else its channel count: 16x for
+  Flux 2 (128 ch) and Wan 2.2 (48 ch), 8x for everything else.
+
 ## Create Compare Video
 
 - Fade Compare Video
